@@ -11,7 +11,7 @@
 --     (trovechat_workspace_settings.retention_days; a job does it). Premium, with export.
 --   * reports: anyone may report a message to the moderators (trovechat_reports).
 --   * email digests: unread mentions and direct messages by email, as each person chooses
---     (trovechat_user_settings.email_digest), never the same message twice
+--     (trovechat_user_settings.email_digest, from 20261209-11), never the same message twice
 --     (trovechat_members.emailed_seq).
 --
 -- Every new table carries tenant_id and bus_id, so unsubscribing still purges a business's
@@ -90,15 +90,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS trovechat_reports_once_idx
     ON trovechat.trovechat_reports (message_id, reporter_id) WHERE status = 'open';
 
 -- ====================================================================== email digests
-ALTER TABLE trovechat.trovechat_user_settings ADD COLUMN IF NOT EXISTS email_digest   text NOT NULL DEFAULT 'hourly';
+-- The choice itself (email_digest: off, hourly, daily; off by default) is 20261209-11's
+-- (notification settings); declared here the same way too, as this file may run first on a new
+-- database. digest_sent_at: when the last digest went.
+ALTER TABLE trovechat.trovechat_user_settings ADD COLUMN IF NOT EXISTS email_digest   text NOT NULL DEFAULT 'off';
 ALTER TABLE trovechat.trovechat_user_settings ADD COLUMN IF NOT EXISTS digest_sent_at timestamptz;
-DO $$
-BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'trovechat_settings_digest_check') THEN
-        ALTER TABLE trovechat.trovechat_user_settings
-            ADD CONSTRAINT trovechat_settings_digest_check CHECK (email_digest IN ('off', '15m', 'hourly', 'daily'));
-    END IF;
-END $$;
+-- An earlier draft of this file had its own check; 20261209-11's is the one.
+ALTER TABLE trovechat.trovechat_user_settings DROP CONSTRAINT IF EXISTS trovechat_settings_digest_check;
 -- The newest message already emailed to this member here: never sent twice.
 ALTER TABLE trovechat.trovechat_members ADD COLUMN IF NOT EXISTS emailed_seq bigint NOT NULL DEFAULT 0;
 
