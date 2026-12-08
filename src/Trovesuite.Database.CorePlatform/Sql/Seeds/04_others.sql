@@ -80,6 +80,7 @@ WHERE p.id NOT LIKE 'permission-msg-%'
   AND p.id NOT LIKE 'permission-sheets-%'
   AND p.id NOT LIKE 'permission-slides-%'
   AND p.id NOT LIKE 'permission-hospital-%'
+  AND p.id NOT LIKE 'permission-trovechat-%'
   AND p.id <> 'permission-cp-logs-delete'
 ON CONFLICT (tenant_id, role_id, permission_id) DO NOTHING;
 
@@ -284,7 +285,13 @@ INSERT INTO core_platform.cp_apps (id, app_name, feature1, feature2, feature3, f
 -- location (one facility profile per location). Registration beyond this row is
 -- migrations/shared/20261107-01-hospital-joins-the-platform.sql. It replaces the old placeholder
 -- app-hams (coming soon, never sold), which that file removes. Not app-hms, which is hospitality.
-('app-hospital', 'CloudHams', 'Patients & Records', 'Appointments & Queues', 'Consultations & Orders', 'Lab & Pharmacy', 'Billing & Insurance Claims', 'Run a clinic, a hospital or a group of them from one place: one record per patient across every branch, appointments and queues, consultations, lab and pharmacy, wards, billing and insurance claims, set up for any country', CURRENT_DATE::TEXT, CURRENT_TIME::TEXT, CURRENT_TIMESTAMP, 'beta', true)
+('app-hospital', 'CloudHams', 'Patients & Records', 'Appointments & Queues', 'Consultations & Orders', 'Lab & Pharmacy', 'Billing & Insurance Claims', 'Run a clinic, a hospital or a group of them from one place: one record per patient across every branch, appointments and queues, consultations, lab and pharmacy, wards, billing and insurance claims, set up for any country', CURRENT_DATE::TEXT, CURRENT_TIME::TEXT, CURRENT_TIMESTAMP, 'beta', true),
+-- TroveChat: a business's team chat -- channels, direct and group messages, threads, files and
+-- voice notes -- with audio huddles and video meetings on the TroveSuite video service. Its own
+-- backend (tvs-trovechat-bk, Go, REST + WebSocket) and frontend (tvs-trovechat-ft). Billed per
+-- business. Registration beyond this row is
+-- migrations/shared/20261207-01-trovechat-joins-the-platform.sql.
+('app-trovechat', 'TroveChat', 'Channels & Direct Messages', 'Threads, Reactions & Mentions', 'Files & Voice Notes', 'Audio Huddles', 'Video Meetings', 'Your team''s chat in one place: channels for every team and topic, direct and group messages, threads, files and voice notes, and calls and video meetings started from any conversation', CURRENT_DATE::TEXT, CURRENT_TIME::TEXT, CURRENT_TIMESTAMP, 'beta', true)
 ON CONFLICT (id) DO UPDATE SET
     app_name    = EXCLUDED.app_name,
     feature1    = EXCLUDED.feature1,
@@ -409,6 +416,12 @@ INSERT INTO core_platform.cp_app_tier_configs (id, app_id, subscription_id, max_
 ('tier-cfg-hospital-advance',    'app-hospital', 'shared-subscription-advance',   15,   110.00, 12.0, CURRENT_DATE::TEXT, CURRENT_TIME::TEXT, CURRENT_TIMESTAMP),
 ('tier-cfg-hospital-premium',    'app-hospital', 'shared-subscription-premium',   40,   220.00, 12.0, CURRENT_DATE::TEXT, CURRENT_TIME::TEXT, CURRENT_TIMESTAMP),
 ('tier-cfg-hospital-enterprise', 'app-hospital', 'shared-subscription-enterprise', NULL, 3000.00, 12.0, CURRENT_DATE::TEXT, CURRENT_TIME::TEXT, CURRENT_TIMESTAMP),
+-- TroveChat: USD per BUSINESS per month. PLACEHOLDER (2026-12-07), not a price; the owner sets
+-- prices (in the console; see the note below).
+('tier-cfg-trovechat-basic',      'app-trovechat', 'shared-subscription-basic',      10,    15.00, 12.0, CURRENT_DATE::TEXT, CURRENT_TIME::TEXT, CURRENT_TIMESTAMP),
+('tier-cfg-trovechat-advance',    'app-trovechat', 'shared-subscription-advance',    30,    40.00, 12.0, CURRENT_DATE::TEXT, CURRENT_TIME::TEXT, CURRENT_TIMESTAMP),
+('tier-cfg-trovechat-premium',    'app-trovechat', 'shared-subscription-premium',    80,    90.00, 12.0, CURRENT_DATE::TEXT, CURRENT_TIME::TEXT, CURRENT_TIMESTAMP),
+('tier-cfg-trovechat-enterprise', 'app-trovechat', 'shared-subscription-enterprise', NULL, 3000.00, 12.0, CURRENT_DATE::TEXT, CURRENT_TIME::TEXT, CURRENT_TIMESTAMP),
 -- Accounting (TapantaBooks), decided 2026-10-22. Per business, like the four above.
 -- QPickStore, per business. PLACEHOLDER, the console owns the price.
 ('tier-cfg-qps-basic',      'app-qpickstore',   'shared-subscription-basic',      3,    20.00, 12.0, CURRENT_DATE::TEXT, CURRENT_TIME::TEXT, CURRENT_TIMESTAMP),
