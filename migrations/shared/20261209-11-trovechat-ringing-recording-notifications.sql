@@ -9,7 +9,8 @@
 --   * trovechat_recordings: a finished recording waiting to be copied from the video service
 --     into TroveChat's own files (trovechat-due does it) and posted in the conversation.
 --   * trovechat_user_settings: notify_level (all, mentions, nothing), sounds, desktop
---     notifications, email digest (stored now, sent later) and minutes idle before Away.
+--     notifications and minutes idle before Away. (The email digest choice is
+--     20261209-11-trovechat-chat-essentials's email_digest.)
 --   * the trovechat.recording feature (Premium).
 --
 -- A recording is posted as an ordinary 'file' message and a missed call updates the call's own
@@ -82,16 +83,13 @@ CREATE INDEX IF NOT EXISTS trovechat_recordings_pending_idx
 ALTER TABLE trovechat.trovechat_user_settings ADD COLUMN IF NOT EXISTS notify_level      text    NOT NULL DEFAULT 'all';
 ALTER TABLE trovechat.trovechat_user_settings ADD COLUMN IF NOT EXISTS notify_sounds     boolean NOT NULL DEFAULT true;
 ALTER TABLE trovechat.trovechat_user_settings ADD COLUMN IF NOT EXISTS notify_desktop    boolean NOT NULL DEFAULT true;
-ALTER TABLE trovechat.trovechat_user_settings ADD COLUMN IF NOT EXISTS email_digest      text    NOT NULL DEFAULT 'off';
 ALTER TABLE trovechat.trovechat_user_settings ADD COLUMN IF NOT EXISTS auto_away_minutes integer NOT NULL DEFAULT 10;
 
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'trovechat_settings_notify_check') THEN
         ALTER TABLE trovechat.trovechat_user_settings ADD CONSTRAINT trovechat_settings_notify_check
-            CHECK (notify_level IN ('all', 'mentions', 'nothing')
-               AND email_digest IN ('off', 'hourly', 'daily')
-               AND auto_away_minutes BETWEEN 0 AND 240);
+            CHECK (notify_level IN ('all', 'mentions', 'nothing') AND auto_away_minutes BETWEEN 0 AND 240);
     END IF;
 END $$;
 

@@ -311,6 +311,8 @@ BEGIN
              -- QPickStore's roles (20261028-50): the add-on is MyStoreGuard's ecommerce module and
              -- is guarded by msg|ecommerce|*, so its roles hold MyStoreGuard permissions.
              WHEN r.id LIKE 'role-qpickstore%' THEN 'msg'
+             -- TroveChat's roles (20261207-01).
+             WHEN r.id LIKE 'role-trovechat%' THEN 'trovechat'
              ELSE '-' END;
 
     IF leftover > 0 THEN
