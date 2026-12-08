@@ -73,6 +73,8 @@ CREATE TABLE IF NOT EXISTS trovechat.trovechat_recordings (
     CONSTRAINT trovechat_recordings_status_check CHECK (status IN ('pending', 'done', 'failed')),
     CONSTRAINT trovechat_recordings_uq UNIQUE (recording_id)
 );
+-- When the copy is tried again after a failure.
+ALTER TABLE trovechat.trovechat_recordings ADD COLUMN IF NOT EXISTS next_try_at timestamptz;
 CREATE INDEX IF NOT EXISTS trovechat_recordings_pending_idx
     ON trovechat.trovechat_recordings (cdatetime) WHERE status = 'pending';
 
