@@ -50,12 +50,17 @@ BEGIN
     -- enforcement refuses a caller the project has already blessed. Checked here
     -- rather than trusted, because the whole point of this file is that the last
     -- check of this kind was done by eye and missed seven.
+    -- Dev's addresses, checked only where they are served (dev-db): a production deploy, or
+    -- a module deploy that does not re-insert them, must not stop on them. dev.loandrift.com,
+    -- dev.mystoreguard.com, admin.dev.zeloshr.com and zeloshr-admin.dev.trovesuite.com were
+    -- retired on 2026-10-21 (20261021-01 deletes them) and are no longer expected.
+    IF current_database() <> 'dev-db' THEN RETURN; END IF;
     SELECT coalesce(string_agg(h, ', ' ORDER BY h), ''), count(*) INTO unrouted, n
       FROM (VALUES
-            ('dev.trovesuite.com'), ('dev.loandrift.com'), ('dev.mystoreguard.com'),
-            ('dev.zeloshr.com'), ('admin.dev.zeloshr.com'), ('dev.qpickstore.com'),
+            ('dev.trovesuite.com'),
+            ('dev.zeloshr.com'), ('dev.qpickstore.com'),
             ('loandrift.dev.trovesuite.com'), ('mystoreguard.dev.trovesuite.com'),
-            ('zeloshr-admin.dev.trovesuite.com'), ('zeloshr.dev.trovesuite.com'),
+            ('zeloshr.dev.trovesuite.com'),
             ('ddt.dev.trovesuite.com'), ('localhost'),
             ('dev.dfzxotrr84aq5.amplifyapp.com'), ('dev.d19llexij7xvh3.amplifyapp.com'),
             ('dev.d1q82h5ftqrr6o.amplifyapp.com'), ('dev.d9tar2cmup9bx.amplifyapp.com'),
