@@ -294,6 +294,16 @@ BEGIN
              WHEN r.id LIKE 'role-mfg%'       THEN 'mfg'
              -- Help Desk's job roles (20261106-01).
              WHEN r.id LIKE 'role-helpdesk%'  THEN 'helpdesk'
+             -- Office's job roles (20261110-01).
+             WHEN r.id LIKE 'role-office%'    THEN 'office'
+             -- Workflows' job roles (20261111-41).
+             WHEN r.id LIKE 'role-workflows%' THEN 'workflows'
+             -- The retired R0 apps Docs, Sheets and Slides (20261109-01/-03/-05, dev only). Kept:
+             -- this file runs before 20261110-03 removes their roles, so on the deploy that
+             -- retires them their grants must still read as their own, not as leaks.
+             WHEN r.id LIKE 'role-docs%'      THEN 'docs'
+             WHEN r.id LIKE 'role-sheets%'    THEN 'sheets'
+             WHEN r.id LIKE 'role-slides%'    THEN 'slides'
              -- Hospital's job roles (20261107-01).
              WHEN r.id LIKE 'role-hospital%'  THEN 'hospital'
              -- Accounting's roles, once its permissions carry app_prefix (Accounting 02_permissions.sql).
@@ -301,6 +311,8 @@ BEGIN
              -- QPickStore's roles (20261028-50): the add-on is MyStoreGuard's ecommerce module and
              -- is guarded by msg|ecommerce|*, so its roles hold MyStoreGuard permissions.
              WHEN r.id LIKE 'role-qpickstore%' THEN 'msg'
+             -- TroveChat's roles (20261207-01).
+             WHEN r.id LIKE 'role-trovechat%' THEN 'trovechat'
              ELSE '-' END;
 
     IF leftover > 0 THEN
