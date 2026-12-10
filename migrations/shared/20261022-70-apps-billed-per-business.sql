@@ -31,6 +31,13 @@
 --             worth. HMS since 2026-10-26 (owner's decision);
 --             core_platform.fn_hms_billable_meters counts them for ONE
 --             business (shared/20261026-11).
+--   SITE      one bill line per (business, app) per month like EMPLOYEE:
+--             price x max(min_units, sites), where a site is what the app
+--             runs -- a CloudHams facility, a MyEduGuard school campus --
+--             wherever it is, so one Core location cannot hide several
+--             hospitals or campuses. Owner's decision 2026-12-10;
+--             core_platform.fn_hospital_billable_facilities and
+--             fn_sms_billable_campuses count them (shared/20261210-03).
 --
 -- The backend reads the column and treats a database without it as all
 -- LOCATION, so a backend released ahead of this file bills as before.
@@ -47,10 +54,10 @@ ALTER TABLE core_platform.cp_apps
 
 ALTER TABLE core_platform.cp_apps DROP CONSTRAINT IF EXISTS ck_cp_apps_billing_unit;
 ALTER TABLE core_platform.cp_apps
-    ADD CONSTRAINT ck_cp_apps_billing_unit CHECK (billing_unit IN ('LOCATION', 'BUSINESS', 'EMPLOYEE', 'UNIT'));
+    ADD CONSTRAINT ck_cp_apps_billing_unit CHECK (billing_unit IN ('LOCATION', 'BUSINESS', 'EMPLOYEE', 'UNIT', 'SITE'));
 
 COMMENT ON COLUMN core_platform.cp_apps.billing_unit IS
-    'LOCATION: billed per deployed location per month. BUSINESS: billed once per (business, app) per month whatever the number of locations. EMPLOYEE: one line per (business, app) per month like BUSINESS, priced per billable employee with a minimum (cp_app_tier_configs.min_units). UNIT: the same, metered per room, bed, rental unit and outlet of the business (HMS). Read by the bill generator, subscribe, pay-ahead and the hub.';
+    'LOCATION: billed per deployed location per month. BUSINESS: billed once per (business, app) per month whatever the number of locations. EMPLOYEE: one line per (business, app) per month like BUSINESS, priced per billable employee with a minimum (cp_app_tier_configs.min_units). UNIT: the same, metered per room, bed, rental unit and outlet of the business (HMS). SITE: like EMPLOYEE, priced per site the app runs (a CloudHams facility, a MyEduGuard campus) wherever it is. Read by the bill generator, subscribe, pay-ahead and the hub.';
 
 -- The five business apps and SCM since 20261026-01 (it runs purchasing, stock and
 -- fulfilment for the whole business, however many warehouses it has). Only rows that
@@ -92,6 +99,12 @@ COMMENT ON COLUMN core_platform.cp_app_subscriptions.price_override IS
     'What this client agreed to pay per month for this app, in the app''s billing unit (cp_apps.billing_unit: per location, per business, per employee, or per room or unit). NULL = charge the tier price from cp_app_tier_configs.';
 
 -- Invariant over this file's own work (holds at any row count).
+-- CloudHams and MyEduGuard since 2026-12-10 (owner's decision): per facility and per campus.
+UPDATE core_platform.cp_apps
+   SET billing_unit = 'SITE'
+ WHERE id IN ('app-hospital', 'app-sms')
+   AND billing_unit IS DISTINCT FROM 'SITE';
+
 DO $$
 DECLARE
     wrong text;
@@ -104,18 +117,22 @@ BEGIN
             AND billing_unit <> 'EMPLOYEE')
         OR (id IN ('app-hms')
             AND billing_unit <> 'UNIT')
+        OR (id IN ('app-hospital', 'app-sms')
+            AND billing_unit <> 'SITE')
         OR (id IN ('app-mystoreguard', 'app-loandrift')
             AND billing_unit <> 'LOCATION');
     IF wrong IS NOT NULL THEN
         RAISE EXCEPTION 'billing_unit is wrong for: %', wrong;
     END IF;
-    RAISE NOTICE 'apps billed per business: %; per employee: %; per unit: %',
+    RAISE NOTICE 'apps billed per business: %; per employee: %; per unit: %; per site: %',
         (SELECT coalesce(string_agg(id, ', ' ORDER BY id), 'none')
            FROM core_platform.cp_apps WHERE billing_unit = 'BUSINESS'),
         (SELECT coalesce(string_agg(id, ', ' ORDER BY id), 'none')
            FROM core_platform.cp_apps WHERE billing_unit = 'EMPLOYEE'),
         (SELECT coalesce(string_agg(id, ', ' ORDER BY id), 'none')
-           FROM core_platform.cp_apps WHERE billing_unit = 'UNIT');
+           FROM core_platform.cp_apps WHERE billing_unit = 'UNIT'),
+        (SELECT coalesce(string_agg(id, ', ' ORDER BY id), 'none')
+           FROM core_platform.cp_apps WHERE billing_unit = 'SITE');
 END $$;
 
 COMMIT;
