@@ -172,8 +172,17 @@ CREATE TABLE IF NOT EXISTS hms.hms_expenses (
 );
 ALTER TABLE hms.hms_expenses DROP CONSTRAINT IF EXISTS hms_expenses_paid_from_check;
 ALTER TABLE hms.hms_expenses ADD CONSTRAINT hms_expenses_paid_from_check CHECK (paid_from IN ('cash', 'petty_cash', 'bank', 'momo', 'card', 'cheque', 'owner', 'other'));
-ALTER TABLE hms.hms_expenses DROP CONSTRAINT IF EXISTS hms_expenses_status_check;
-ALTER TABLE hms.hms_expenses ADD CONSTRAINT hms_expenses_status_check CHECK (status IN ('pending', 'approved', 'rejected'));
+-- Added once, not dropped and re-added: 20261108-15 widens it with 'paid', and
+-- putting this narrower one back on a re-run failed on the first paid expense.
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                    WHERE conname = 'hms_expenses_status_check'
+                      AND conrelid = 'hms.hms_expenses'::regclass) THEN
+        ALTER TABLE hms.hms_expenses ADD CONSTRAINT hms_expenses_status_check
+            CHECK (status IN ('pending', 'approved', 'rejected'));
+    END IF;
+END $$;
 CREATE INDEX IF NOT EXISTS hms_expenses_bus_idx ON hms.hms_expenses (bus_id, spent_on DESC);
 
 -- ===================================================================== staff
