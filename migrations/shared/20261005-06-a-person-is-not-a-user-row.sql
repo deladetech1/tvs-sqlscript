@@ -88,24 +88,46 @@ CREATE INDEX IF NOT EXISTS ix_cp_users_identity_id
 --
 -- NOT EXISTS rather than ON CONFLICT: every migration re-runs on every deploy, and this
 -- must add only what is missing. A person whose email changed later is not re-created.
+--
+-- The contact goes with it only while no other identity holds that number. Two
+-- different emails may share one phone (a family line, a front desk), and the unique
+-- index on contact refused the whole insert -- so this file failed on every re-run
+-- from the day a second account was made with somebody else's number. The person
+-- still gets an identity (it is found by email); the number stays with the first.
+WITH picked AS (
+    SELECT DISTINCT ON (lower(u.email))
+           u.email,
+           NULLIF(btrim(u.contact), '')  AS contact,
+           NULLIF(u.login_password, '')  AS login_password
+      FROM core_platform.cp_users u
+     WHERE u.delete_status = 'NOT_DELETED'
+       AND u.email IS NOT NULL
+       AND btrim(u.email) <> ''
+       AND NOT EXISTS (
+           SELECT 1 FROM core_platform.cp_identities i
+            WHERE lower(i.email) = lower(u.email)
+              AND i.delete_status = 'NOT_DELETED')
+     ORDER BY lower(u.email),
+              (NULLIF(u.login_password, '') IS NOT NULL) DESC,
+              u.cdatetime DESC NULLS LAST,
+              u.id
+), ranked AS (
+    SELECT p.*,
+           row_number() OVER (PARTITION BY lower(p.contact) ORDER BY lower(p.email)) AS nth
+      FROM picked p
+)
 INSERT INTO core_platform.cp_identities (email, contact, login_password, created_by)
-SELECT DISTINCT ON (lower(u.email))
-       u.email,
-       NULLIF(btrim(u.contact), ''),
-       NULLIF(u.login_password, ''),
+SELECT r.email,
+       CASE WHEN r.contact IS NOT NULL
+             AND r.nth = 1
+             AND NOT EXISTS (
+                 SELECT 1 FROM core_platform.cp_identities i
+                  WHERE lower(i.contact) = lower(r.contact)
+                    AND i.delete_status = 'NOT_DELETED')
+            THEN r.contact END,
+       r.login_password,
        'migration:20261005-06'
-  FROM core_platform.cp_users u
- WHERE u.delete_status = 'NOT_DELETED'
-   AND u.email IS NOT NULL
-   AND btrim(u.email) <> ''
-   AND NOT EXISTS (
-       SELECT 1 FROM core_platform.cp_identities i
-        WHERE lower(i.email) = lower(u.email)
-          AND i.delete_status = 'NOT_DELETED')
- ORDER BY lower(u.email),
-          (NULLIF(u.login_password, '') IS NOT NULL) DESC,
-          u.cdatetime DESC NULLS LAST,
-          u.id;
+  FROM ranked r;
 
 UPDATE core_platform.cp_users u
    SET identity_id = i.id
