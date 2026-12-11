@@ -155,4 +155,7 @@ SELECT
     now()::date, now()::time, now(), 'migration-20260901-06'
 FROM mystoreguard.msg_ecommerce_settings s
 WHERE s.deleted_by IS NULL
-ON CONFLICT (id) DO NOTHING;
+-- ON CONFLICT with no target (2026-12-11): a shop may already have this page under
+-- another id (made in the app, or by a template), and idx_msg_ecommerce_pages_unique
+-- (tenant, org, bus, page_key) then refused the insert and stopped every prod deploy.
+ON CONFLICT DO NOTHING;
