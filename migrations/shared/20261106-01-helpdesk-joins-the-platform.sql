@@ -267,15 +267,11 @@ ON CONFLICT (host) DO NOTHING;
 
 -- ============================================================ billing, standalone, data
 -- Help Desk stands alone: no other app is needed to subscribe (cp_apps.requires_app_id NULL,
--- 20261028-50). Billed per business until the owner prices agents. On unsubscribe its own schema
--- is purged after the grace period (20261028-60).
+-- 20261028-50). Billed per AGENT since 2026-12-12: shared/20261022-70 and 20261212-10 own
+-- cp_apps.billing_unit (this file used to set BUSINESS on every deploy, which would undo them).
+-- On unsubscribe its own schema is purged after the grace period (20261028-60).
 DO $$
 BEGIN
-    IF EXISTS (SELECT 1 FROM information_schema.columns
-                WHERE table_schema = 'core_platform' AND table_name = 'cp_apps' AND column_name = 'billing_unit') THEN
-        UPDATE core_platform.cp_apps SET billing_unit = 'BUSINESS'
-         WHERE id = 'app-helpdesk' AND billing_unit IS DISTINCT FROM 'BUSINESS';
-    END IF;
     IF EXISTS (SELECT 1 FROM information_schema.columns
                 WHERE table_schema = 'core_platform' AND table_name = 'cp_apps' AND column_name = 'requires_app_id') THEN
         UPDATE core_platform.cp_apps SET requires_app_id = NULL
