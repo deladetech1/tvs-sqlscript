@@ -56,13 +56,18 @@ RETURNS integer LANGUAGE sql STABLE AS $$
     SELECT count(*)::int FROM core_platform.fn_helpdesk_agent_ids(p_tenant)
 $$;
 
--- One business's maximum from its tier's config row (as jsonb). NULL = no maximum.
+-- One business's maximum from its tier's config row (as jsonb). NULL = no maximum. ENTERPRISE
+-- (rank 4) is the product self-hosted, never a bigger plan, so it has no maximum whatever the row
+-- says (20261212-80 asserts it).
 CREATE OR REPLACE FUNCTION core_platform.fn_helpdesk_seat_max(p_rank integer, p_cfg jsonb)
 RETURNS integer LANGUAGE plpgsql IMMUTABLE AS $$
 DECLARE
     k text;
     included integer := CASE WHEN p_rank = 1 THEN 3 WHEN p_rank = 2 THEN 8 ELSE 10 END;
 BEGIN
+    IF p_rank >= 4 THEN
+        RETURN NULL;
+    END IF;
     IF p_cfg IS NOT NULL THEN
         FOREACH k IN ARRAY ARRAY['included_units', 'included_agents', 'included_seats', 'included_users'] LOOP
             IF p_cfg ? k THEN
