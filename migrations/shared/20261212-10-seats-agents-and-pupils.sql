@@ -129,124 +129,11 @@ COMMENT ON COLUMN core_platform.cp_apps.volume_threshold IS
     'Volume rule. UNIT apps (HMS): rooms beyond this many cost (1 - volume_discount) of the room price. EMPLOYEE apps (ZelosHR): employees beyond this many cost (1 - volume_discount) of the employee price. NULL = no volume rule. Owned by the Deladetech console after it is first set.';
 
 -- --------------------------------------------------------- 2. functions
--- The seats of (tenant, business, app): users with login access, directly
--- (cp_user_locations) or through a group (cp_group_locations ->
--- cp_user_groups), less automation accounts and the named accountant of an
--- app with a free accountant seat. The same count as the backend's
--- subscription_limits._effective_user_ids_for_business_app.
-CREATE OR REPLACE FUNCTION core_platform.fn_app_seat_users(
-    p_tenant_id text, p_bus_id text, p_app_id text)
-RETURNS integer
-LANGUAGE plpgsql STABLE AS $fn$
-DECLARE
-    n integer;
-    accountant text;
-BEGIN
-    IF p_tenant_id IS NULL OR p_bus_id IS NULL OR p_app_id IS NULL THEN
-        RETURN 0;
-    END IF;
-    SELECT s.accountant_user_id INTO accountant
-      FROM core_platform.cp_app_subscriptions s
-      JOIN core_platform.cp_apps a ON a.id = s.app_id AND a.free_accountant_seat
-     WHERE s.tenant_id = p_tenant_id AND s.business_id = p_bus_id AND s.app_id = p_app_id
-       AND s.delete_status = 'NOT_DELETED' AND s.accountant_user_id IS NOT NULL
-     ORDER BY s.cdatetime DESC NULLS LAST
-     LIMIT 1;
-    WITH ba AS (
-        SELECT id FROM core_platform.cp_business_apps
-         WHERE tenant_id = p_tenant_id AND bus_id = p_bus_id AND app_id = p_app_id
-           AND is_active = true AND delete_status = 'NOT_DELETED'
-    ), users AS (
-        SELECT ul.user_id
-          FROM core_platform.cp_user_locations ul
-          JOIN core_platform.cp_business_app_locations bal
-            ON ul.bus_app_loc_id = bal.id AND ul.tenant_id = bal.tenant_id
-         WHERE ul.tenant_id = p_tenant_id AND bal.business_app_id IN (SELECT id FROM ba)
-           AND ul.is_active = true AND ul.delete_status = 'NOT_DELETED'
-           AND bal.is_active = true AND bal.delete_status = 'NOT_DELETED'
-        UNION
-        SELECT ug.user_id
-          FROM core_platform.cp_group_locations gl
-          JOIN core_platform.cp_business_app_locations bal
-            ON gl.bus_app_loc_id = bal.id AND gl.tenant_id = bal.tenant_id
-          JOIN core_platform.cp_user_groups ug
-            ON ug.group_id = gl.group_id AND ug.tenant_id = gl.tenant_id
-         WHERE gl.tenant_id = p_tenant_id AND bal.business_app_id IN (SELECT id FROM ba)
-           AND gl.is_active = true AND gl.delete_status = 'NOT_DELETED'
-           AND bal.is_active = true AND bal.delete_status = 'NOT_DELETED'
-           AND ug.is_active = true AND ug.delete_status = 'NOT_DELETED'
-    )
-    SELECT count(*)::integer INTO n
-      FROM users x
-     WHERE x.user_id IS NOT NULL
-       AND x.user_id IS DISTINCT FROM accountant
-       AND NOT EXISTS (SELECT 1 FROM core_platform.cp_users au
-                        WHERE au.tenant_id = p_tenant_id AND au.id = x.user_id
-                          AND coalesce((to_jsonb(au) ->> 'is_automation')::boolean, false));
-    RETURN COALESCE(n, 0);
-END
-$fn$;
-COMMENT ON FUNCTION core_platform.fn_app_seat_users(text, text, text) IS
-    'Seats (tenant, business, app) holds now: users with login access, directly or through a group, less automation accounts and the free accountant seat. The one count behind the seat cap and extra-seat billing (shared/20261212-10).';
-GRANT EXECUTE ON FUNCTION core_platform.fn_app_seat_users(text, text, text) TO PUBLIC;
-
--- Seats above the plan's included users that are billed: 0 when the plan
--- sells no extra seats (extra_seat_price NULL) or has no cap.
-CREATE OR REPLACE FUNCTION core_platform.fn_app_extra_seats(
-    p_tenant_id text, p_bus_id text, p_app_id text, p_plan_id text)
-RETURNS integer
-LANGUAGE sql STABLE AS $fn$
-    SELECT COALESCE((
-        SELECT GREATEST(core_platform.fn_app_seat_users(p_tenant_id, p_bus_id, p_app_id)
-                        - c.max_login_users, 0)
-          FROM core_platform.cp_app_tier_configs c
-         WHERE c.app_id = p_app_id AND c.subscription_id = p_plan_id
-           AND c.is_active = true AND c.delete_status = 'NOT_DELETED'
-           AND c.extra_seat_price IS NOT NULL AND c.max_login_users IS NOT NULL
-         ORDER BY c.cdatetime DESC NULLS LAST
-         LIMIT 1), 0)
-$fn$;
-COMMENT ON FUNCTION core_platform.fn_app_extra_seats(text, text, text, text) IS
-    'Billed extra seats of (tenant, business, app) on plan p_plan_id: seats above max_login_users when the plan sells extra seats, else 0 (shared/20261212-10).';
-GRANT EXECUTE ON FUNCTION core_platform.fn_app_extra_seats(text, text, text, text) TO PUBLIC;
-
--- Billed agents of (tenant, business) for [from, to]: the tenant's agents,
--- on its oldest live Help Desk subscription only (others count 0).
-CREATE OR REPLACE FUNCTION core_platform.fn_helpdesk_billable_agents(
-    p_tenant_id text, p_bus_id text, p_from date, p_to date)
-RETURNS integer
-LANGUAGE plpgsql STABLE AS $fn$
-DECLARE
-    carrier text;
-    n integer;
-BEGIN
-    IF p_tenant_id IS NULL OR p_bus_id IS NULL THEN
-        RETURN 0;
-    END IF;
-    SELECT s.business_id INTO carrier
-      FROM core_platform.cp_app_subscriptions s
-     WHERE s.tenant_id = p_tenant_id AND s.app_id = 'app-helpdesk'
-       AND s.delete_status = 'NOT_DELETED'
-       AND s.status IN ('ACTIVE', 'PAST_DUE', 'PENDING_PAYMENT', 'TRIALING')
-     ORDER BY (s.status IN ('ACTIVE', 'PAST_DUE', 'PENDING_PAYMENT')) DESC,
-              s.cdatetime ASC NULLS LAST, s.id ASC
-     LIMIT 1;
-    IF carrier IS NOT NULL AND carrier <> p_bus_id THEN
-        RETURN 0;
-    END IF;
-    -- Help Desk's own count (shared/20261212-42, which sorts after this file:
-    -- looked up when called, so a fresh database creates this one first).
-    IF to_regprocedure('core_platform.fn_helpdesk_agent_count(text)') IS NULL THEN
-        RETURN 0;
-    END IF;
-    EXECUTE 'SELECT core_platform.fn_helpdesk_agent_count($1)' INTO n USING p_tenant_id;
-    RETURN COALESCE(n, 0);
-END
-$fn$;
-COMMENT ON FUNCTION core_platform.fn_helpdesk_billable_agents(text, text, date, date) IS
-    'Help Desk agents (tenant, business) is billed for: the tenant''s agents (fn_helpdesk_agent_count, shared/20261212-42) on its oldest live Help Desk subscription, 0 on any other. Counted at the bill run; from/to kept for the metered shape (shared/20261212-10).';
-GRANT EXECUTE ON FUNCTION core_platform.fn_helpdesk_billable_agents(text, text, date, date) TO PUBLIC;
-
+-- fn_app_seat_users, fn_app_extra_seats, fn_helpdesk_billable_agents and
+-- fn_business_has_paid_app live in shared/20261212-11 since the owner's
+-- follow-up the same day (peak in the period, per-facility allowances,
+-- money actually collected, shop-floor operators free). Only the pupil
+-- count is here.
 -- MyEduGuard pupils on roll at any time in [from, to]: admitted by "to",
 -- and active or left on/after "from". A school (profile) deleted before the
 -- period does not count.
@@ -277,32 +164,6 @@ $fn$;
 COMMENT ON FUNCTION core_platform.fn_sms_billable_pupils(text, text, date, date) IS
     'MyEduGuard pupils (tenant, business) is billed for over [from, to]: each on roll at any time in the period (admitted by the end, still active or left on or after the start). Withdrawing or archiving before the bill run does not remove them from that month (shared/20261212-10).';
 GRANT EXECUTE ON FUNCTION core_platform.fn_sms_billable_pupils(text, text, date, date) TO PUBLIC;
-
--- Whether (tenant, business) holds another live paid app subscription.
-CREATE OR REPLACE FUNCTION core_platform.fn_business_has_paid_app(
-    p_tenant_id text, p_bus_id text, p_except_app_id text)
-RETURNS boolean
-LANGUAGE sql STABLE AS $fn$
-    SELECT EXISTS (
-        SELECT 1
-          FROM core_platform.cp_app_subscriptions s
-          JOIN core_platform.cp_app_tier_configs c
-            ON c.app_id = s.app_id AND c.subscription_id = s.shared_subscription_id
-           AND c.is_active = true AND c.delete_status = 'NOT_DELETED'
-         WHERE s.tenant_id = p_tenant_id AND s.business_id = p_bus_id
-           AND s.app_id IS DISTINCT FROM p_except_app_id
-           AND s.delete_status = 'NOT_DELETED'
-           AND (s.status IN ('ACTIVE', 'PAST_DUE', 'PENDING_PAYMENT')
-                OR (s.status = 'TRIALING' AND EXISTS (
-                        SELECT 1 FROM core_platform.cp_tenants t
-                         WHERE t.id = s.tenant_id AND t.free_trial_ends_at IS NOT NULL
-                           AND t.free_trial_ends_at <= now())))
-           AND COALESCE(s.price_override, c.price, 0) > 0
-           AND NOT c.free_with_paid_app)
-$fn$;
-COMMENT ON FUNCTION core_platform.fn_business_has_paid_app(text, text, text) IS
-    'True when (tenant, business) holds a live subscription to another app at a price above 0 (ACTIVE, PAST_DUE, PENDING_PAYMENT, or TRIALING being converted now), not itself free on the free_with_paid_app rule. Makes a free_with_paid_app plan (TroveChat Basic) free (shared/20261212-10).';
-GRANT EXECUTE ON FUNCTION core_platform.fn_business_has_paid_app(text, text, text) TO PUBLIC;
 
 -- -------------------------------------------------------------- 3. units
 -- Also set in 20261022-70 (which owns the CHECK); repeated here because on a
@@ -452,17 +313,8 @@ END $$;
 -- ----------------------------------------------------------- invariants
 DO $$
 BEGIN
-    IF core_platform.fn_app_seat_users('-', '-', '-') <> 0 THEN
-        RAISE EXCEPTION 'fn_app_seat_users counted seats of a tenant that does not exist';
-    END IF;
-    IF core_platform.fn_helpdesk_billable_agents('-', '-', current_date, current_date) <> 0 THEN
-        RAISE EXCEPTION 'fn_helpdesk_billable_agents counted agents of a tenant that does not exist';
-    END IF;
     IF core_platform.fn_sms_billable_pupils('-', '-', current_date, current_date) <> 0 THEN
         RAISE EXCEPTION 'fn_sms_billable_pupils counted pupils of a tenant that does not exist';
-    END IF;
-    IF core_platform.fn_business_has_paid_app('-', '-', '-') THEN
-        RAISE EXCEPTION 'fn_business_has_paid_app found a paid app for a tenant that does not exist';
     END IF;
 END $$;
 
