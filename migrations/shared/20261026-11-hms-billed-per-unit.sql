@@ -13,8 +13,9 @@
 --
 --   - rooms beyond the first 50 of a business cost 25% less (the volume
 --     rule, cp_apps.volume_threshold / volume_discount); beds, rentals and
---     outlets have no volume discount. Above 150 rooms is Enterprise by quote
---     -- a sales note, not enforced;
+--     outlets have no volume discount. Above 150 rooms is Premium with a
+--     quoted price (price_override), not Enterprise -- a sales note, not
+--     enforced (changed by the 2026-12-12 decision, shared/20261212-20);
 --   - the month is never billed below min_units (10) x the tier's room price:
 --     20 / 35 / 55;
 --   - Enterprise stays a quote (no meter prices).
