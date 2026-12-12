@@ -304,6 +304,15 @@ ON CONFLICT (id) DO UPDATE SET
     is_active   = EXCLUDED.is_active;
 
 -- INSERT INTO APP TIER CONFIGS (caps + pricing per (app, tier)) --
+-- THE PRICES BELOW ARE OLD PLACEHOLDERS, NOT THE PRICE LIST. Many (HMS, ZelosHR,
+-- CloudHams, MyEduGuard, Help Desk, Workflows, SCM, Manufacturing, Office, ...)
+-- were replaced long ago. The source of truth is the Deladetech console (Billing >
+-- Price list) and, before it, the owner's decision migrations in
+-- migrations/shared/, which apply once per database and record history in
+-- core_platform.cp_price_list_changes: 20261023-30 (business apps), 20261026-10
+-- (ZelosHR per employee), 20261026-11 (HMS per unit), 20261210-03 (CloudHams /
+-- MyEduGuard per site), 20261212-20 (market prices, 2026-12-12). This block only
+-- inserts a row that is missing; do not edit prices here.
 -- max_login_users is a per-(business, app) SEAT cap, separate from the tenant-wide
 -- account cap in cp_subscription_platform_limits. Keep MyStoreGuard BASIC at 5 to
 -- match that plan's 5 users: a lower number here means an account a tenant is
